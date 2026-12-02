@@ -19,6 +19,8 @@
  * All helpers are pure: they return a new tree instead of mutating the old one.
  */
 
+import defaultTreeData from '../data/family-tree.json';
+
 export const GENDERS = ['female', 'male', 'other', 'unspecified'];
 
 const EDITABLE_FIELDS = ['name', 'gender', 'birth', 'death'];
@@ -158,6 +160,32 @@ export function addParent(tree, childId) {
   return { tree: next, id: newParent.id };
 }
 
+/**
+ * Adds a sibling for `personId`. Shares existing parents, or creates a shared
+ * parent if the person does not have any parents yet.
+ */
+export function addSibling(tree, personId) {
+  const person = tree.people[personId];
+  if (!person) return { tree, id: null };
+
+  let next = tree;
+  let parentIds = person.parents.filter((id) => next.people[id]);
+
+  if (parentIds.length === 0) {
+    const sharedParent = createPerson({ name: nextPersonName(next, 'Parent') });
+    next = addPerson(next, sharedParent).tree;
+    next = linkParentChild(next, sharedParent.id, personId);
+    parentIds = [sharedParent.id];
+  }
+
+  const sibling = createPerson({
+    name: nextPersonName(next, 'Sibling'),
+    parents: parentIds,
+  });
+
+  return addPerson(next, sibling);
+}
+
 export function updatePerson(tree, id, patch) {
   return updatePeople(tree, {
     [id]: (person) => {
@@ -220,35 +248,5 @@ export function normalizeTree(value) {
 }
 
 export function demoTree() {
-  const people = {};
-  const add = (id, name, gender, birth, death = '') => {
-    people[id] = createPerson({ id, name, gender, birth, death });
-  };
-
-  add('gp1', 'Grandparent 1', 'male');
-  add('gp2', 'Grandparent 2', 'female');
-  add('gp3', 'Grandparent 3', 'male');
-  add('gp4', 'Grandparent 4', 'female');
-  add('p1', 'Parent 1', 'male');
-  add('p2', 'Parent 2', 'female');
-  add('c1', 'Kid 1', 'female');
-  add('s1', 'Partner 1', 'female');
-  add('c2', 'Kid 2', 'male');
-  add('c3', 'Grandkid 1', 'male');
-
-  let tree = { version: 1, people };
-  tree = linkPartners(tree, 'gp1', 'gp2');
-  tree = linkPartners(tree, 'gp3', 'gp4');
-  tree = linkPartners(tree, 'p1', 'p2');
-  tree = linkPartners(tree, 'c1', 's1');
-
-  for (const parentId of ['gp1', 'gp2']) tree = linkParentChild(tree, parentId, 'p1');
-  for (const parentId of ['gp3', 'gp4']) tree = linkParentChild(tree, parentId, 'p2');
-  for (const parentId of ['p1', 'p2']) {
-    tree = linkParentChild(tree, parentId, 'c1');
-    tree = linkParentChild(tree, parentId, 'c2');
-  }
-  for (const parentId of ['c1', 's1']) tree = linkParentChild(tree, parentId, 'c3');
-
-  return tree;
+  return normalizeTree(defaultTreeData);
 }

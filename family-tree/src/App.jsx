@@ -22,6 +22,12 @@ function minimapNodeColor(node) {
   return MINIMAP_COLORS[node?.data?.person?.gender] ?? MINIMAP_COLORS.unspecified;
 }
 
+function isEditableElement(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 export default function App() {
   const treeApi = useFamilyTree();
   const { tree } = treeApi;
@@ -32,6 +38,9 @@ export default function App() {
   customPositionsRef.current = customPositions;
   const [snapToGrid, setSnapToGrid] = useState(true);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('');
+  const fileHandleRef = useRef(null);
+  const saveTimerRef = useRef(null);
 
   const graph = useMemo(() => buildGraph(tree, selectedId, collapsedIds), [tree, selectedId, collapsedIds]);
 
@@ -114,27 +123,112 @@ export default function App() {
   };
 
   const addChild = (parentId) => setSelectedId(treeApi.addChild(parentId));
+  const addSibling = (personId) => setSelectedId(treeApi.addSibling(personId));
   const addPartner = (personId) => setSelectedId(treeApi.addPartner(personId));
   const addParent = (childId) => setSelectedId(treeApi.addParent(childId));
+
+  const deletePersonById = useCallback(
+    (personId) => {
+      treeApi.removePerson(personId);
+      setSelectedId(null);
+      setCollapsedIds((current) => {
+        if (!current.has(personId)) return current;
+        const next = new Set(current);
+        next.delete(personId);
+        return next;
+      });
+      setCustomPositions((current) => {
+        if (!(personId in current)) return current;
+        const next = { ...current };
+        delete next[personId];
+        return next;
+      });
+    },
+    [treeApi],
+  );
 
   const removePerson = (personId) => {
     const person = tree.people[personId];
     if (!window.confirm(`Remove ${person?.name || 'this person'} from the tree?`)) return;
-    treeApi.removePerson(personId);
-    setSelectedId(null);
-    setCollapsedIds((current) => {
-      if (!current.has(personId)) return current;
-      const next = new Set(current);
-      next.delete(personId);
-      return next;
-    });
-    setCustomPositions((current) => {
-      if (!(personId in current)) return current;
-      const next = { ...current };
-      delete next[personId];
-      return next;
-    });
+    deletePersonById(personId);
   };
+
+  const showTemporarySaveStatus = useCallback((message) => {
+    setSaveStatus(message);
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => setSaveStatus(''), 3000);
+  }, []);
+
+  const saveTreeToFile = useCallback(async () => {
+    if (isEmpty) return;
+    const contents = JSON.stringify(tree, null, 2);
+
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        let handle = fileHandleRef.current;
+        if (!handle) {
+          handle = await window.showSaveFilePicker({
+            suggestedName: 'family-tree.json',
+            types: [{ description: 'JSON file', accept: { 'application/json': ['.json'] } }],
+          });
+          fileHandleRef.current = handle;
+        }
+        const writable = await handle.createWritable();
+        await writable.write(contents);
+        await writable.close();
+        showTemporarySaveStatus(`Saved to ${handle.name}`);
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+        fileHandleRef.current = null;
+      }
+    }
+
+    const blob = new Blob([contents], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'family-tree.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    showTemporarySaveStatus('Saved family-tree.json');
+  }, [isEmpty, tree, showTemporarySaveStatus]);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === 's') {
+        event.preventDefault();
+        saveTreeToFile();
+        return;
+      }
+
+      if (isEditableElement(event.target)) return;
+
+      if (mod && key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) treeApi.redo();
+        else treeApi.undo();
+        return;
+      }
+
+      if (mod && key === 'y') {
+        event.preventDefault();
+        treeApi.redo();
+        return;
+      }
+
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedPerson) {
+        event.preventDefault();
+        deletePersonById(selectedPerson.id);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [deletePersonById, saveTreeToFile, selectedPerson, treeApi]);
 
   const clearTree = () => {
     if (!window.confirm('Clear the whole tree? This cannot be undone.')) return;
@@ -169,8 +263,15 @@ export default function App() {
         selectedPerson={selectedPerson}
         mobileOpen={mobilePanelOpen}
         onToggleMobile={() => setMobilePanelOpen((open) => !open)}
+        canUndo={treeApi.canUndo}
+        canRedo={treeApi.canRedo}
+        onUndo={treeApi.undo}
+        onRedo={treeApi.redo}
+        onSave={saveTreeToFile}
+        saveStatus={saveStatus}
         onAddPerson={addPerson}
         onAddChild={addChild}
+        onAddSibling={addSibling}
         onAddPartner={addPartner}
         onAddParent={addParent}
         onUpdatePerson={treeApi.updatePerson}

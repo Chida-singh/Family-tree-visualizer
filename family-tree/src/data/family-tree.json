@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "people": {
+    "gp1": {
+      "id": "gp1",
+      "name": "Bheem Singh",
+      "gender": "male",
+      "birth": "",
+      "death": "",
+      "parents": [],
+      "partners": [
+        "gp2"
+      ]
+    },
+    "gp2": {
+      "id": "gp2",
+      "name": "Lakshmi Bai",
+      "gender": "female",
+      "birth": "",
+      "death": "",
+      "parents": [],
+      "partners": [
+        "gp1"
+      ]
+    },
+    "gp3": {
+      "id": "gp3",
+      "name": "Surendranath Singh",
+      "gender": "male",
+      "birth": "",
+      "death": "",
+      "parents": [],
+      "partners": [
+        "gp4"
+      ]
+    },
+    "gp4": {
+      "id": "gp4",
+      "name": "Malathi Bai",
+      "gender": "female",
+      "birth": "",
+      "death": "",
+      "parents": [],
+      "partners": [
+        "gp3"
+      ]
+    },
+    "p1": {
+      "id": "p1",
+      "name": "Anantha Singh ",
+      "gender": "male",
+      "birth": "",
+      "death": "",
+      "parents": [
+        "gp1",
+        "gp2"
+      ],
+      "partners": [
+        "p2"
+      ]
+    },
+    "p2": {
+      "id": "p2",
+      "name": "Bhavani Bai",
+      "gender": "female",
+      "birth": "",
+      "death": "",
+      "parents": [
+        "gp3",
+        "gp4"
+      ],
+      "partners": [
+        "p1"
+      ]
+    },
+    "c1": {
+      "id": "c1",
+      "name": "Sanjitha Singh",
+      "gender": "female",
+      "birth": "",
+      "death": "",
+      "parents": [
+        "p1",
+        "p2"
+      ],
+      "partners": []
+    },
+    "c2": {
+      "id": "c2",
+      "name": "Chidananda Singh ",
+      "gender": "male",
+      "birth": "",
+      "death": "",
+      "parents": [
+        "p1",
+        "p2"
+      ],
+      "partners": []
+    }
+  }
+}

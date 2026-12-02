@@ -7,7 +7,15 @@ const GENDER_LABELS = {
   unspecified: 'Not set',
 };
 
-export default function PersonEditor({ person, onUpdate, onAddChild, onAddPartner, onAddParent, onRemove }) {
+export default function PersonEditor({
+  person,
+  onUpdate,
+  onAddChild,
+  onAddSibling,
+  onAddPartner,
+  onAddParent,
+  onRemove,
+}) {
   const change = (field) => (event) => onUpdate(person.id, { [field]: event.target.value });
 
   const lifespan =
@@ -58,6 +66,9 @@ export default function PersonEditor({ person, onUpdate, onAddChild, onAddPartne
         <div className="editor__actions">
           <button type="button" className="button" onClick={() => onAddChild(person.id)}>
             + Kid
+          </button>
+          <button type="button" className="button" onClick={() => onAddSibling(person.id)}>
+            + Sibling
           </button>
           <button type="button" className="button" onClick={() => onAddPartner(person.id)}>
             + Partner

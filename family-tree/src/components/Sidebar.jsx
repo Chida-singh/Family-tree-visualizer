@@ -7,8 +7,15 @@ export default function Sidebar({
   selectedPerson,
   mobileOpen,
   onToggleMobile,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onSave,
+  saveStatus,
   onAddPerson,
   onAddChild,
+  onAddSibling,
   onAddPartner,
   onAddParent,
   onUpdatePerson,
@@ -21,16 +28,6 @@ export default function Sidebar({
   const [importError, setImportError] = useState('');
 
   const count = personCount(tree);
-
-  const handleExport = () => {
-    const blob = new Blob([JSON.stringify(tree, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'family-tree.json';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
 
   const handleImportFile = async (event) => {
     const file = event.target.files?.[0];
@@ -75,59 +72,84 @@ export default function Sidebar({
       </header>
 
       <div className="sidebar__body">
-
-      <div className="sidebar__toolbar">
-        <button type="button" className="button button--primary" onClick={onAddPerson}>
-          + New person
-        </button>
-        <button type="button" className="button" onClick={handleExport} disabled={count === 0}>
-          Export
-        </button>
-        <button type="button" className="button" onClick={() => fileInputRef.current?.click()}>
-          Import
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json,.json"
-          className="visually-hidden"
-          onChange={handleImportFile}
-        />
-      </div>
-
-      {importError && <p className="sidebar__error">{importError}</p>}
-
-      {selectedPerson ? (
-        <PersonEditor
-          person={selectedPerson}
-          onUpdate={onUpdatePerson}
-          onAddChild={onAddChild}
-          onAddPartner={onAddPartner}
-          onAddParent={onAddParent}
-          onRemove={onRemovePerson}
-        />
-      ) : (
-        <div className="sidebar__hint">
-          <h2>How it works</h2>
-          <ol>
-            <li>Select a person on the canvas.</li>
-            <li>Use the buttons to add their parents, partner or children.</li>
-            <li>The tree arranges itself into generations.</li>
-          </ol>
-        </div>
-      )}
-
-      <footer className="sidebar__footer">
-        <p>Changes are saved automatically in this browser.</p>
-        <div className="sidebar__footer-actions">
-          <button type="button" className="button button--link" onClick={onLoadSample}>
-            Load sample
+        <div className="sidebar__toolbar">
+          <button type="button" className="button button--primary" onClick={onAddPerson}>
+            + New person
           </button>
-          <button type="button" className="button button--link button--danger" onClick={onClear}>
-            Clear tree
+          <button
+            type="button"
+            className="button"
+            onClick={onSave}
+            disabled={count === 0}
+            title="Save to local JSON file (Ctrl+S)"
+          >
+            Save
           </button>
+          <button type="button" className="button" onClick={() => fileInputRef.current?.click()}>
+            Import
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z)"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="button"
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+          >
+            Redo
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="visually-hidden"
+            onChange={handleImportFile}
+          />
         </div>
-      </footer>
+
+        {saveStatus && <p className="sidebar__status">{saveStatus}</p>}
+        {importError && <p className="sidebar__error">{importError}</p>}
+
+        {selectedPerson ? (
+          <PersonEditor
+            person={selectedPerson}
+            onUpdate={onUpdatePerson}
+            onAddChild={onAddChild}
+            onAddSibling={onAddSibling}
+            onAddPartner={onAddPartner}
+            onAddParent={onAddParent}
+            onRemove={onRemovePerson}
+          />
+        ) : (
+          <div className="sidebar__hint">
+            <h2>How it works</h2>
+            <ol>
+              <li>Select a person on the canvas.</li>
+              <li>Add parents, siblings, partners, or kids.</li>
+              <li>Use Ctrl+Z / Ctrl+Y to undo or redo, Delete to remove, Ctrl+S to save.</li>
+            </ol>
+          </div>
+        )}
+
+        <footer className="sidebar__footer">
+          <p>Changes are saved automatically in this browser.</p>
+          <div className="sidebar__footer-actions">
+            <button type="button" className="button button--link" onClick={onLoadSample}>
+              Load sample
+            </button>
+            <button type="button" className="button button--link button--danger" onClick={onClear}>
+              Clear tree
+            </button>
+          </div>
+        </footer>
       </div>
     </aside>
   );
