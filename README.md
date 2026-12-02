@@ -1,19 +1,23 @@
 # Family Tree Visualizer
 
-A simple and interactive web application to visualize and edit family trees. Built with React and React Flow, this tool allows you to add, connect, edit, and delete family members as nodes in a drag-and-drop interface.
+An interactive web app for building and exploring a family tree. Built with React and React Flow, it stores people as nodes, keeps parent/partner links consistent, and arranges every generation automatically.
 
 ## Features
 
-- **Add Nodes:** Easily add new family members to the tree.
-- **Edit Nodes:** Double-click a node to rename it.
-- **Delete Nodes:** Click the delete (×) button on a selected or hovered node to remove it and its connections.
-- **Connect Nodes:** Drag from any side of a node to another to create relationships (edges). Connections can be made from any side (top, bottom, left, right).
-- **Flexible Layout:** Move nodes freely to arrange your family tree as you like.
-- **Blank Canvas:** Start from scratch or use the provided template for a quick start.
+- **Add people:** Start from an empty canvas or load a sample family.
+- **Add relatives:** From a selected person, add a child, partner or parent. A couple is linked automatically where that makes sense.
+- **Edit in the side panel:** Change name, birth year, death year and gender.
+- **Delete:** Remove a person; their children stay in the tree, attached to any remaining parent.
+- **Placeholder names:** New people are named by relationship ("Parent 1", "Child 2", …) until you rename them.
+- **Automatic layout:** Couples share a row, and generations stack top to bottom — no manual dragging needed.
+- **Collapsible branches:** Use the +/− button on a person to fold their descendants away; the badge shows how many people are hidden.
+- **Saved automatically:** The tree is kept in browser `localStorage`, so a refresh never loses work.
+- **Import / export:** Download the tree as JSON and load it back later, with validation for malformed files.
 
 ## Getting Started
 
 ### Prerequisites
+
 - Node.js (v16 or later recommended)
 - npm (comes with Node.js)
 
@@ -32,32 +36,52 @@ A simple and interactive web application to visualize and edit family trees. Bui
    ```sh
    npm run dev
    ```
-4. Open your browser and go to `http://localhost:5173` (or the port shown in your terminal).
+4. Open your browser at `http://localhost:5173` (or the port shown in your terminal).
 
 ## Usage
 
-- **Add a Node:** Click the "Add Node" button.
-- **Edit a Node:** Double-click a node's label to rename it.
-- **Delete a Node:** Select or hover over a node and click the × button.
-- **Connect Nodes:** Drag from a handle (small circle) on any side of a node to another node's handle.
-- **Move Nodes:** Click and drag nodes to reposition them.
+- **Add the first person:** Click "Add first person" on the empty canvas, or "+ New person" in the sidebar.
+- **Select a person:** Click their card on the canvas to open the editor.
+- **Build the family:** Use **+ Child**, **+ Partner** and **+ Parent** in the editor. Adding a grandchild from a child of a couple links both parents automatically.
+- **Collapse a branch:** Click the **−** button at the corner of a person with children to hide their descendants (and the partners who married into that branch); click **+N** to bring them back.
+- **Edit details:** Type in the fields; changes are saved as you go.
+- **Remove a person:** Use "Remove person" and confirm.
+- **Manage the tree:** Use **Export**, **Import**, **Load sample** and **Clear tree** in the sidebar.
 
 ## Project Structure
 
 ```
 family-tree/
-├── public/
-│   └── ...
 ├── src/
-│   ├── App.jsx         # Main React component
-│   ├── index.jsx       # Entry point
-│   └── ...
+│   ├── App.jsx                 # App shell: canvas, selection, actions
+│   ├── main.jsx                # Entry point
+│   ├── index.css               # Global styles and theme
+│   ├── components/
+│   │   ├── Sidebar.jsx         # Header, toolbar, import/export, footer
+│   │   ├── PersonEditor.jsx    # Edit fields and add relatives
+│   │   └── PersonNode.jsx      # Person card on the canvas
+│   ├── hooks/
+│   │   └── useFamilyTree.js    # Tree state, persistence and edits
+│   └── model/
+│       ├── familyTree.js       # Pure data model and relationship helpers
+│       ├── graph.js            # Tree -> React Flow nodes and edges
+│       └── layout.js           # Automatic generation-based layout
 ├── package.json
 ├── vite.config.js
 └── ...
 ```
 
+The data model is a plain object of `people` keyed by id, where each person lists `parents` and `partners`. All helpers in `familyTree.js` are pure and update links on both sides.
+
+## Scripts
+
+- `npm run dev` — start the development server
+- `npm run build` — build for production
+- `npm run preview` — preview the production build
+- `npm run lint` — run ESLint
+
 ## Built With
+
 - [React](https://react.dev/)
 - [React Flow](https://reactflow.dev/)
 - [Vite](https://vitejs.dev/)

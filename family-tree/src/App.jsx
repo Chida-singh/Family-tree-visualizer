@@ -1,186 +1,252 @@
-
-
-import React, { useCallback, useState, createContext, useContext } from 'react';
-import ReactFlow, { MiniMap, Controls, Background, useNodesState, useEdgesState, addEdge, Handle, Position } from 'reactflow';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactFlow, { Background, Controls, MiniMap, useNodesState } from 'reactflow';
 import 'reactflow/dist/style.css';
+import PersonNode from './components/PersonNode';
+import Sidebar from './components/Sidebar';
+import { useFamilyTree } from './hooks/useFamilyTree';
+import { buildGraph } from './model/graph';
+import { personCount } from './model/familyTree';
 
+// Defined once, outside the component, so React Flow doesn't remount nodes.
+const nodeTypes = { person: PersonNode };
+const fitViewOptions = { padding: 0.25, maxZoom: 1.1 };
+const SNAP_GRID = [20, 20];
+const MINIMAP_COLORS = {
+  female: '#db2777',
+  male: '#2563eb',
+  other: '#7c3aed',
+  unspecified: '#94a3b8',
+};
 
-// Default: two parents, four grandparents, one child
-const initialNodes = [
-  // Grandparents (top row)
-  { id: 'gp1', position: { x: 50, y: 10 }, data: { label: 'Grandparent 1' }, type: 'editableNode' },
-  { id: 'gp2', position: { x: 200, y: 10 }, data: { label: 'Grandparent 2' }, type: 'editableNode' },
-  { id: 'gp3', position: { x: 350, y: 10 }, data: { label: 'Grandparent 3' }, type: 'editableNode' },
-  { id: 'gp4', position: { x: 500, y: 10 }, data: { label: 'Grandparent 4' }, type: 'editableNode' },
-  // Parents (middle row)
-  { id: 'p1', position: { x: 125, y: 120 }, data: { label: 'Parent 1' }, type: 'editableNode' },
-  { id: 'p2', position: { x: 425, y: 120 }, data: { label: 'Parent 2' }, type: 'editableNode' },
-  // Child (bottom row)
-  { id: 'c1', position: { x: 275, y: 230 }, data: { label: 'Child' }, type: 'editableNode' },
-];
+function minimapNodeColor(node) {
+  return MINIMAP_COLORS[node?.data?.person?.gender] ?? MINIMAP_COLORS.unspecified;
+}
 
-const initialEdges = [
-  // Grandparents' bottom connects to parents' top
-  { id: 'egp1-p1', source: 'gp1', sourceHandle: 'bottom', target: 'p1', targetHandle: 'top' },
-  { id: 'egp2-p1', source: 'gp2', sourceHandle: 'bottom', target: 'p1', targetHandle: 'top' },
-  { id: 'egp3-p2', source: 'gp3', sourceHandle: 'bottom', target: 'p2', targetHandle: 'top' },
-  { id: 'egp4-p2', source: 'gp4', sourceHandle: 'bottom', target: 'p2', targetHandle: 'top' },
-  // Parents' bottom connects to child's top
-  { id: 'ep1-c1', source: 'p1', sourceHandle: 'bottom', target: 'c1', targetHandle: 'top' },
-  { id: 'ep2-c1', source: 'p2', sourceHandle: 'bottom', target: 'c1', targetHandle: 'top' },
+export default function App() {
+  const treeApi = useFamilyTree();
+  const { tree } = treeApi;
+  const [selectedId, setSelectedId] = useState(null);
+  const [collapsedIds, setCollapsedIds] = useState(() => new Set());
+  const [customPositions, setCustomPositions] = useState(() => ({}));
+  const customPositionsRef = useRef(customPositions);
+  customPositionsRef.current = customPositions;
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
 
-];
+  const graph = useMemo(() => buildGraph(tree, selectedId, collapsedIds), [tree, selectedId, collapsedIds]);
 
+  const toggleCollapse = useCallback((personId) => {
+    setCollapsedIds((current) => {
+      const next = new Set(current);
+      if (next.has(personId)) next.delete(personId);
+      else next.add(personId);
+      return next;
+    });
+  }, []);
 
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
 
+  useEffect(() => {
+    setNodes((prevNodes) => {
+      const prevById = new Map(prevNodes.map((n) => [n.id, n]));
+      return graph.nodes.map((node) => {
+        const prev = prevById.get(node.id);
+        const position = customPositionsRef.current[node.id] ?? node.position;
+        return {
+          ...prev,
+          ...node,
+          position,
+          data: { ...node.data, onToggle: toggleCollapse },
+        };
+      });
+    });
+  }, [graph.nodes, toggleCollapse, setNodes]);
 
-const SetNodesContext = createContext(null);
+  const handleNodeDragStop = useCallback(
+    (_, draggedNode) => {
+      const layoutNode = graph.nodes.find((n) => n.id === draggedNode.id);
+      if (!layoutNode) return;
+      const dx = draggedNode.position.x - layoutNode.position.x;
+      const dy = draggedNode.position.y - layoutNode.position.y;
 
-function EditableNode({ id, data, selected }) {
-  const setNodes = useContext(SetNodesContext);
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(data.label);
-  const onDelete = data.onDelete;
-  const [hovered, setHovered] = useState(false);
+      // If dropped within 10px of its layout position, snap it cleanly back to the tree layout.
+      if (Math.hypot(dx, dy) < 10) {
+        setCustomPositions((current) => {
+          if (!(draggedNode.id in current)) return current;
+          const next = { ...current };
+          delete next[draggedNode.id];
+          return next;
+        });
+        setNodes((prev) =>
+          prev.map((n) => (n.id === draggedNode.id ? { ...n, position: layoutNode.position } : n)),
+        );
+        return;
+      }
 
-  const handleDoubleClick = () => setEditing(true);
-  const handleChange = (e) => setValue(e.target.value);
-  const handleBlur = () => {
-    setEditing(false);
-    setNodes((nds) => nds.map((node) => node.id === id ? { ...node, data: { ...node.data, label: value } } : node));
+      setCustomPositions((current) => ({
+        ...current,
+        [draggedNode.id]: draggedNode.position,
+      }));
+    },
+    [graph.nodes, setNodes],
+  );
+
+  const autoSnapLayout = useCallback(() => {
+    setCustomPositions({});
+    const layoutById = new Map(graph.nodes.map((n) => [n.id, n.position]));
+    setNodes((prev) =>
+      prev.map((n) => (layoutById.has(n.id) ? { ...n, position: layoutById.get(n.id) } : n)),
+    );
+  }, [graph.nodes, setNodes]);
+
+  const hasCustomPositions = Object.keys(customPositions).length > 0;
+  const edges = graph.edges;
+
+  // A person hidden inside a collapsed branch stays selected in the data, but
+  // the editor only shows people that are actually on the canvas.
+  const selectedPerson =
+    selectedId && !graph.hidden.has(selectedId) ? tree.people[selectedId] ?? null : null;
+  const isEmpty = personCount(tree) === 0;
+
+  const addPerson = () => {
+    setSelectedId(treeApi.addPerson());
+    setMobilePanelOpen(true);
   };
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.target.blur();
+
+  const addChild = (parentId) => setSelectedId(treeApi.addChild(parentId));
+  const addPartner = (personId) => setSelectedId(treeApi.addPartner(personId));
+  const addParent = (childId) => setSelectedId(treeApi.addParent(childId));
+
+  const removePerson = (personId) => {
+    const person = tree.people[personId];
+    if (!window.confirm(`Remove ${person?.name || 'this person'} from the tree?`)) return;
+    treeApi.removePerson(personId);
+    setSelectedId(null);
+    setCollapsedIds((current) => {
+      if (!current.has(personId)) return current;
+      const next = new Set(current);
+      next.delete(personId);
+      return next;
+    });
+    setCustomPositions((current) => {
+      if (!(personId in current)) return current;
+      const next = { ...current };
+      delete next[personId];
+      return next;
+    });
+  };
+
+  const clearTree = () => {
+    if (!window.confirm('Clear the whole tree? This cannot be undone.')) return;
+    treeApi.clearTree();
+    setSelectedId(null);
+    setCollapsedIds(new Set());
+    setCustomPositions({});
+  };
+
+  const loadSample = () => {
+    if (!isEmpty && !window.confirm('Replace the current tree with the sample family?')) return;
+    treeApi.loadSample();
+    setSelectedId(null);
+    setCollapsedIds(new Set());
+    setCustomPositions({});
+  };
+
+  const importTree = (value) => {
+    const imported = treeApi.importTree(value);
+    if (imported) {
+      setSelectedId(null);
+      setCollapsedIds(new Set());
+      setCustomPositions({});
     }
+    return imported;
   };
 
   return (
-    <div
-      style={{ padding: 10, minWidth: 80, background: selected ? '#e0e7ff' : '#fff', border: '1px solid #888', borderRadius: 8, boxShadow: selected ? '0 0 0 2px #6366f1' : 'none', position: 'relative' }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onMouseDown={() => setHovered(true)}
-      onMouseUp={() => setHovered(false)}
-    >
-      {/* Handles on all sides */}
-      <Handle type="target" position={Position.Top} id="top" />
-      <Handle type="target" position={Position.Left} id="left" />
-      <Handle type="target" position={Position.Right} id="right" />
-      <Handle type="target" position={Position.Bottom} id="bottom" />
-      <Handle type="source" position={Position.Top} id="top" />
-      <Handle type="source" position={Position.Left} id="left" />
-      <Handle type="source" position={Position.Right} id="right" />
-      <Handle type="source" position={Position.Bottom} id="bottom" />
-      {editing ? (
-        <input
-          autoFocus
-          value={value}
-          onChange={handleChange}
-          onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
-          style={{ fontSize: 16, width: '100%', border: 'none', outline: 'none', background: '#f3f4f6', borderRadius: 4 }}
-        />
-      ) : (
-        <div className="editable-label" onDoubleClick={handleDoubleClick} style={{ cursor: 'pointer', fontSize: 16 }}>{value}</div>
-      )}
-      {/* Delete button only on selected or hovered node */}
-      {onDelete && (selected || hovered) && (
-        <button
-          onClick={() => onDelete(id)}
-          style={{
-            textAlign: '-webkit-center',
-            position: 'absolute',
-            top: '1px',
-            right: '2px',
-            background: 'rgb(248, 113, 113)',
-            color: 'rgb(255, 255, 255)',
-            border: 'none',
-            borderRadius: '50%',
-            width: '0.8rem',
-            height: '0.8rem',
-            cursor: 'pointer',
-            fontSize: '0.7rem',
-            lineHeight: '0.2rem',
-            padding: 0,
+    <div className="app">
+      <Sidebar
+        tree={tree}
+        selectedPerson={selectedPerson}
+        mobileOpen={mobilePanelOpen}
+        onToggleMobile={() => setMobilePanelOpen((open) => !open)}
+        onAddPerson={addPerson}
+        onAddChild={addChild}
+        onAddPartner={addPartner}
+        onAddParent={addParent}
+        onUpdatePerson={treeApi.updatePerson}
+        onRemovePerson={removePerson}
+        onLoadSample={loadSample}
+        onClear={clearTree}
+        onImport={importTree}
+      />
+
+      <main className="app__canvas">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onNodeDragStop={handleNodeDragStop}
+          onNodeClick={(_, node) => {
+            setSelectedId(node.id);
+            setMobilePanelOpen(true);
           }}
+          onPaneClick={() => {
+            setSelectedId(null);
+            setMobilePanelOpen(false);
+          }}
+          nodesDraggable
+          nodesConnectable={false}
+          snapToGrid={snapToGrid}
+          snapGrid={SNAP_GRID}
+          minZoom={0.2}
+          fitView
+          fitViewOptions={fitViewOptions}
         >
-          ×
-        </button>
-      )}
+          <Background variant="dots" gap={20} size={1.2} color="#cbd5e1" />
+          <Controls showInteractive={false} />
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor={minimapNodeColor}
+            maskColor="rgba(248, 250, 252, 0.72)"
+            ariaLabel="Family tree overview"
+          />
+        </ReactFlow>
+
+        {!isEmpty && (
+          <div className="canvas-toolbar" role="toolbar" aria-label="Layout and snap controls">
+            <button
+              type="button"
+              className={`button canvas-toolbar__btn${snapToGrid ? ' canvas-toolbar__btn--active' : ''}`}
+              aria-pressed={snapToGrid}
+              onClick={() => setSnapToGrid((current) => !current)}
+              title="Snap nodes to the grid while dragging"
+            >
+              Grid snap: {snapToGrid ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              className="button canvas-toolbar__btn"
+              onClick={autoSnapLayout}
+              disabled={!hasCustomPositions}
+              title="Snap all moved nodes back into the automatic tree layout"
+            >
+              Auto-snap
+            </button>
+          </div>
+        )}
+
+        {isEmpty && (
+          <div className="empty-state">
+            <h2>Start your family tree</h2>
+            <p>Add the first person, then build out their parents, partner and children from the panel.</p>
+            <button type="button" className="button button--primary" onClick={addPerson}>
+              Add first person
+            </button>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
-
-const nodeTypes = {
-  editableNode: EditableNode,
-};
-
-function App() {
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-  const [selectedNode, setSelectedNode] = useState(null);
-
-  // Add node
-  const handleAddNode = () => {
-    const newId = `n${Date.now()}`;
-    setNodes((nds) => [
-      ...nds,
-      {
-        id: newId,
-        position: { x: 100, y: 100 },
-        data: { label: 'New Node', onDelete: handleDeleteNode },
-        type: 'editableNode',
-      },
-    ]);
-  };
-
-  // Delete node
-  const handleDeleteNode = (id) => {
-    setNodes((nds) => nds.filter((node) => node.id !== id));
-    setEdges((eds) => eds.filter((edge) => edge.source !== id && edge.target !== id));
-    setSelectedNode(null);
-  };
-
-  // Add onDelete to node data for delete button
-  const nodesWithDelete = nodes.map((node) => ({
-    ...node,
-    data: { ...node.data, onDelete: handleDeleteNode },
-    selected: node.id === selectedNode,
-  }));
-
-  // Support connections from any handle (side)
-  const onConnect = useCallback((params) => {
-    setEdges((eds) => addEdge({ ...params }, eds));
-  }, [setEdges]);
-
-  // Track selected node
-  const onNodeClick = (event, node) => {
-    setSelectedNode(node.id);
-  };
-
-  return (
-    <SetNodesContext.Provider value={setNodes}>
-      <div style={{ width: '100vw', height: '100vh' }}>
-        <h2 style={{ position: 'absolute', zIndex: 10, left: 20, top: 10 }}>Family Tree Visualizer</h2>
-        <button onClick={handleAddNode} style={{ position: 'absolute', zIndex: 10, left: 20, top: 50,marginTop :'40px',padding: '6px 12px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Add Node</button>
-        <ReactFlow
-          nodes={nodesWithDelete}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          nodeTypes={nodeTypes}
-          fitView
-          onNodeClick={onNodeClick}
-        >
-          <MiniMap />
-          <Controls />
-          <Background />
-        </ReactFlow>
-      </div>
-    </SetNodesContext.Provider>
-  );
-}
-
-export default App;
